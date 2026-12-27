@@ -110,6 +110,10 @@ test('잘못된 요청은 정해진 오류를 낸다', async (t) => {
     assertError(await request({ path }), 404, 'NOT_FOUND');
   }
   assertError(await request({ method: 'POST', path: '/client.js' }), 404, 'NOT_FOUND');
+  // 본문이 있는 요청을 거절해도 연결이 끊기지 않고 오류 응답이 전달된다.
+  const unread = Buffer.alloc(1000000, 0x20);
+  assertError(await request({ method: 'PUT', path: '/api/sync', body: unread }), 405, 'METHOD_NOT_ALLOWED');
+  assertError(await request({ method: 'POST', path: '/nothing', body: unread }), 404, 'NOT_FOUND');
   await assert.rejects(readFile(dataFile), { code: 'ENOENT' });
 });
 

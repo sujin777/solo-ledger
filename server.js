@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { dirname, join } from 'node:path';
+import { finished } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './src/store.js';
 
@@ -42,6 +43,14 @@ function sendError(res, status, code, message, headers) {
   sendJson(res, status, { error: { code, message } }, headers);
 }
 
+// 본문을 읽지 않은 채 답하고 연결을 닫으면 보내는 쪽이 응답 대신 ECONNRESET을 받을 수 있다.
+// 본문을 읽기 전에 거절할 때는 끝까지 읽어서 버린 뒤 답한다.
+async function refuse(req, res, status, code, message, headers) {
+  req.resume();
+  await finished(req);
+  sendError(res, status, code, message, headers);
+}
+
 function isAllowedHost(header) {
   const name = (header ?? '').replace(/:\d*$/, '').toLowerCase();
   return name === 'localhost' || name === '127.0.0.1' || name.endsWith('.ts.net');
@@ -70,12 +79,12 @@ function parseObject(body) {
 
 async function handleSync(req, res, store) {
   if (req.method !== 'POST') {
-    sendError(res, 405, 'METHOD_NOT_ALLOWED', '허용되지 않는 요청 방식입니다.', { Allow: 'POST' });
+    await refuse(req, res, 405, 'METHOD_NOT_ALLOWED', '허용되지 않는 요청 방식입니다.', { Allow: 'POST' });
     return;
   }
   const mediaType = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
   if (mediaType !== 'application/json') {
-    sendError(res, 415, 'UNSUPPORTED_MEDIA_TYPE', 'JSON 형식의 요청만 받을 수 있습니다.');
+    await refuse(req, res, 415,'UNSUPPORTED_MEDIA_TYPE', 'JSON 형식의 요청만 받을 수 있습니다.');
     return;
   }
   const body = await readBody(req);
@@ -98,7 +107,7 @@ async function handleSync(req, res, store) {
 
 async function handle(req, res, store) {
   if (!isAllowedHost(req.headers.host)) {
-    sendError(res, 403, 'FORBIDDEN_HOST', '허용되지 않은 주소로 접속했습니다.');
+    await refuse(req, res, 403,'FORBIDDEN_HOST', '허용되지 않은 주소로 접속했습니다.');
     return;
   }
   const path = req.url.split('?')[0];
@@ -108,7 +117,7 @@ async function handle(req, res, store) {
   }
   const file = req.method === 'GET' ? STATIC_FILES.get(path) : undefined;
   if (!file) {
-    sendError(res, 404, 'NOT_FOUND', '찾는 항목이 없습니다.');
+    await refuse(req, res, 404,'NOT_FOUND', '찾는 항목이 없습니다.');
     return;
   }
   const [name, contentType] = file;
