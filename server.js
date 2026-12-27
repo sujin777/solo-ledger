@@ -11,6 +11,7 @@ const SERVER_FILE = fileURLToPath(import.meta.url);
 const ROOT = dirname(SERVER_FILE);
 const PUBLIC_DIR = join(ROOT, 'public');
 const MAX_BODY_BYTES = 20000000;
+const LINGER_MS = 2000;
 
 const JAVASCRIPT = 'text/javascript; charset=utf-8';
 const STATIC_FILES = new Map([
@@ -130,10 +131,22 @@ async function handle(req, res, store) {
   res.end(content);
 }
 
+// Node는 'Connection: close' 응답을 보낸 뒤 destroySoon()으로 소켓을 바로 없앤다.
+// 그때 아직 읽지 않았거나 늦게 도착한 데이터가 있으면 RST가 나가 상대가 ECONNRESET을 받을 수 있다.
+// 보내는 쪽만 먼저 닫고 상대가 닫기를 기다리며, 끝내 닫지 않으면 잠시 뒤 없앤다.
+function lingerOnClose(socket) {
+  socket.destroySoon = () => {
+    socket.end();
+    const timer = setTimeout(() => socket.destroy(), LINGER_MS);
+    timer.unref();
+    socket.once('close', () => clearTimeout(timer));
+  };
+}
+
 export function createServer({ dataFile = join(ROOT, 'data', 'entries.json') } = {}) {
   const store = createStore(dataFile);
   // Host가 없는 요청도 직접 검사해 403으로 답한다.
-  return http.createServer({ requireHostHeader: false }, (req, res) => {
+  const server = http.createServer({ requireHostHeader: false }, (req, res) => {
     handle(req, res, store).catch((error) => {
       // 보내는 쪽이 연결을 끊은 경우에는 답할 곳이 없다.
       if (res.destroyed) return;
@@ -142,6 +155,8 @@ export function createServer({ dataFile = join(ROOT, 'data', 'entries.json') } =
       else sendError(res, 500, 'INTERNAL', '컴퓨터에서 처리하지 못했습니다. 컴퓨터의 가계부 화면을 확인해 주세요.');
     });
   });
+  server.on('connection', lingerOnClose);
+  return server;
 }
 
 function isMainModule() {
