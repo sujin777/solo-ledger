@@ -1,6 +1,7 @@
 import { createLedger } from './client.js';
 
 const MAX_AMOUNT = 999999999999;
+const AMOUNT_EMPTY_ERROR = '금액을 적어 주세요.';
 const AMOUNT_FORMAT_ERROR = '금액은 숫자로 적어 주세요. 마이너스는 +/− 버튼을 누르세요.';
 
 const ledger = createLedger();
@@ -31,7 +32,9 @@ const entriesTbody = document.getElementById('entries-tbody');
 
 let storageReadBlocked = false;
 let inFlightSyncs = 0;
+let syncAgain = false;
 let lastPendingCount = 0;
+let lastRenderKey = null;
 let lastSaveTime = 0;
 let saveFeedbackTimer = null;
 
@@ -89,9 +92,25 @@ function setSyncStatusText(text) {
   syncStatus.textContent = text;
 }
 
-function renderSyncFailed(pendingCount) {
+function renderSyncFailed(pendingCount, serverMessage = '') {
   if (!storageError.hidden) return;
   syncStatus.replaceChildren();
+  if (serverMessage) {
+    if (pendingCount > 0) {
+      const line1 = document.createElement('span');
+      line1.className = 'sync-status-line';
+      line1.textContent = serverMessage;
+
+      const line2 = document.createElement('span');
+      line2.className = 'sync-status-pending';
+      line2.textContent = `동기화 안 된 내역 ${pendingCount}건`;
+
+      syncStatus.append(line1, line2);
+    } else {
+      syncStatus.textContent = serverMessage;
+    }
+    return;
+  }
   if (pendingCount > 0) {
     const line1 = document.createElement('span');
     line1.className = 'sync-status-line';
@@ -273,6 +292,9 @@ function renderData(data) {
   lastPendingCount = data.pendingCount;
   monthlyPanel.hidden = false;
   entriesPanel.hidden = false;
+  const key = data.entries.map((entry) => entry.id).join(',');
+  if (key === lastRenderKey) return;
+  lastRenderKey = key;
   renderMonthlyTotals(data.monthlyTotals);
   renderEntries(data.entries);
 }
@@ -294,6 +316,10 @@ function refreshFromList() {
 
 async function runSync() {
   if (storageReadBlocked) return;
+  if (inFlightSyncs > 0) {
+    syncAgain = true;
+    return;
+  }
   inFlightSyncs += 1;
   updateSyncButtonState();
 
@@ -316,7 +342,7 @@ async function runSync() {
       } catch {
         // Keep lastPendingCount if list cannot be read.
       }
-      renderSyncFailed(pendingCount);
+      renderSyncFailed(pendingCount, err.serverMessage || '');
     } else if (err && (err.code === 'STORAGE_CORRUPT' || err.code === 'STORAGE_FAILED')) {
       showStorageError(err.message, false);
     } else {
@@ -325,6 +351,12 @@ async function runSync() {
   } finally {
     inFlightSyncs -= 1;
     updateSyncButtonState();
+    if (syncAgain) {
+      syncAgain = false;
+      if (!storageReadBlocked) {
+        void runSync();
+      }
+    }
   }
 }
 
@@ -368,7 +400,13 @@ entryForm.addEventListener('submit', (event) => {
   if (storageReadBlocked) return;
   if (Date.now() - lastSaveTime < 400) return;
 
-  const normalized = amountInput.value.trim().replaceAll(',', '');
+  const trimmedAmount = amountInput.value.trim();
+  if (trimmedAmount === '') {
+    showFormError(AMOUNT_EMPTY_ERROR, amountInput);
+    return;
+  }
+
+  const normalized = trimmedAmount.replaceAll(',', '');
   if (!/^-?\d+$/.test(normalized)) {
     showFormError(AMOUNT_FORMAT_ERROR, amountInput);
     return;

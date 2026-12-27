@@ -10,6 +10,7 @@ import { createStore } from './src/store.js';
 const SERVER_FILE = fileURLToPath(import.meta.url);
 const ROOT = dirname(SERVER_FILE);
 const PUBLIC_DIR = join(ROOT, 'public');
+const DEFAULT_DATA_FILE = join(ROOT, 'data', 'entries.json');
 const MAX_BODY_BYTES = 20000000;
 const LINGER_MS = 2000;
 
@@ -143,16 +144,51 @@ function lingerOnClose(socket) {
   };
 }
 
-export function createServer({ dataFile = join(ROOT, 'data', 'entries.json') } = {}) {
+export function parsePort(raw) {
+  const trimmed = raw === undefined || raw === null ? '' : String(raw).trim();
+  if (trimmed === '') return 3000;
+  if (!/^\d+$/.test(trimmed)) return null;
+  const port = Number(trimmed);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+  return port;
+}
+
+export async function checkDataFile(dataFile, logError = console.error) {
+  try {
+    await createStore(dataFile).merge([]);
+    return true;
+  } catch (error) {
+    const detail = error?.cause?.message ? ` (원인: ${error.cause.message})` : '';
+    logError(
+      `[가계부 경고] 데이터 파일(${dataFile})을 읽을 수 없습니다.`
+      + ' 파일이 손상되었을 수 있어 동기화가 실패합니다.'
+      + ' 가계부는 이 파일을 덮어쓰지 않습니다. 가계부를 끄고 백업해 둔 entries.json 파일로 복원해 주세요.'
+      + detail,
+    );
+    return false;
+  }
+}
+
+export function createServer({ dataFile = DEFAULT_DATA_FILE } = {}) {
   const store = createStore(dataFile);
   // Host가 없는 요청도 직접 검사해 403으로 답한다.
   const server = http.createServer({ requireHostHeader: false }, (req, res) => {
     handle(req, res, store).catch((error) => {
       // 보내는 쪽이 연결을 끊은 경우에는 답할 곳이 없다.
       if (res.destroyed) return;
-      console.error(error);
+      if (error?.code === 'STORE_FAILED') {
+        const detail = error.cause?.message ? ` (원인: ${error.cause.message})` : '';
+        console.error(
+          `[가계부 오류] 데이터 파일(${dataFile})을 읽거나 저장할 수 없습니다.`
+          + ' 파일이 손상되었거나 권한·저장 공간에 문제가 있을 수 있습니다.'
+          + ' 가계부를 끄고 백업해 둔 entries.json 파일로 복원하거나 폴더 권한과 남은 용량을 확인해 주세요.'
+          + detail,
+        );
+      } else {
+        console.error('[가계부 오류] 요청을 처리하지 못했습니다.', error);
+      }
       if (res.headersSent) res.destroy();
-      else sendError(res, 500, 'INTERNAL', '컴퓨터에서 처리하지 못했습니다. 컴퓨터의 가계부 화면을 확인해 주세요.');
+      else sendError(res, 500, 'INTERNAL', '컴퓨터에서 처리하지 못했습니다. 컴퓨터의 실행 창(터미널)을 확인해 주세요.');
     });
   });
   server.on('connection', lingerOnClose);
@@ -168,9 +204,9 @@ function isMainModule() {
 }
 
 function start() {
-  const port = Number(process.env.PORT || 3000);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    console.error('PORT는 0에서 65535 사이의 숫자여야 합니다.');
+  const port = parsePort(process.env.PORT);
+  if (port === null) {
+    console.error('PORT는 1에서 65535 사이의 숫자여야 합니다.');
     process.exitCode = 1;
     return;
   }
@@ -184,6 +220,7 @@ function start() {
   server.listen(port, '127.0.0.1', () => {
     console.log(`http://localhost:${server.address().port}`);
     console.log('스마트폰에서는 README.md의 Tailscale 안내를 따라 접속하세요.');
+    void checkDataFile(DEFAULT_DATA_FILE);
   });
 }
 

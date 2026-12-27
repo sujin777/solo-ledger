@@ -89,7 +89,21 @@ export function createLedger({
     return entry;
   }
 
+  async function readServerErrorMessage(response) {
+    try {
+      const data = await response.json();
+      const message = data?.error?.message;
+      if (typeof message === 'string' && message.trim() !== '') {
+        return message.trim();
+      }
+    } catch {
+      // JSON 오류 본문이 없으면 기본 연결 불가 문구를 쓴다.
+    }
+    return null;
+  }
+
   async function request(entries) {
+    let serverMessage = null;
     try {
       const response = await fetch('/api/sync', {
         method: 'POST',
@@ -97,16 +111,21 @@ export function createLedger({
         body: JSON.stringify({ entries }),
         signal: AbortSignal.timeout(SYNC_TIMEOUT_MS),
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        serverMessage = await readServerErrorMessage(response);
+        throw new Error(serverMessage || `HTTP ${response.status}`);
+      }
       const data = await response.json();
       if (!Array.isArray(data?.entries)) throw new Error('invalid response');
       return data.entries.map(validateEntry);
     } catch (cause) {
-      throw ledgerError(
+      const error = ledgerError(
         'SYNC_FAILED',
-        '컴퓨터에 연결할 수 없어 이 기기에 저장해 두었습니다.',
+        serverMessage || '컴퓨터에 연결할 수 없어 이 기기에 저장해 두었습니다.',
         cause,
       );
+      if (serverMessage) error.serverMessage = serverMessage;
+      throw error;
     }
   }
 

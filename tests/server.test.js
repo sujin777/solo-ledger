@@ -7,7 +7,7 @@ import http from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createServer } from '../server.js';
+import { checkDataFile, createServer, parsePort } from '../server.js';
 
 const TMP = fileURLToPath(new URL('../.tmp/', import.meta.url));
 
@@ -125,10 +125,49 @@ test('너무 큰 본문은 413', async (t) => {
 test('손상된 파일은 500이고 내부 경로를 알리지 않는다', async (t) => {
   const { sync, dataFile } = await start(t);
   await writeFile(dataFile, 'broken');
-  t.mock.method(console, 'error', () => {});
+  const logs = [];
+  t.mock.method(console, 'error', (...args) => { logs.push(args.join(' ')); });
   const response = await sync({ entries: [entry] });
   assertError(response, 500, 'INTERNAL');
   assert.ok(!response.text.includes('entries.json'));
+  assert.ok(!response.text.includes(dataFile));
+  assert.match(JSON.parse(response.text).error.message, /터미널/);
+  assert.ok(logs.some((line) => line.includes(dataFile) && line.includes('백업')));
+  assert.equal(await readFile(dataFile, 'utf8'), 'broken');
+});
+
+test('PORT는 공백을 정리하고 1~65535 범위만 허용한다', () => {
+  assert.equal(parsePort(undefined), 3000);
+  assert.equal(parsePort(''), 3000);
+  assert.equal(parsePort('   '), 3000);
+  assert.equal(parsePort(' 3001 '), 3001);
+  assert.equal(parsePort('1'), 1);
+  assert.equal(parsePort('65535'), 65535);
+  for (const bad of ['0', ' 0 ', '-1', '65536', 'abc', '3000.5', '1e3']) {
+    assert.equal(parsePort(bad), null);
+  }
+});
+
+test('시작 시 데이터 파일 손상 여부를 미리 확인해 경고한다', async (t) => {
+  const dir = join(TMP, `server-check-${randomUUID()}`);
+  await mkdir(dir, { recursive: true });
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dataFile = join(dir, 'entries.json');
+
+  const logs = [];
+  const logError = (...args) => { logs.push(args.join(' ')); };
+
+  assert.equal(await checkDataFile(dataFile, logError), true);
+  assert.equal(logs.length, 0);
+  await assert.rejects(readFile(dataFile), { code: 'ENOENT' });
+
+  await writeFile(dataFile, JSON.stringify({ entries: [entry] }));
+  assert.equal(await checkDataFile(dataFile, logError), true);
+  assert.equal(logs.length, 0);
+
+  await writeFile(dataFile, 'broken');
+  assert.equal(await checkDataFile(dataFile, logError), false);
+  assert.ok(logs.some((line) => line.includes(dataFile) && line.includes('백업')));
   assert.equal(await readFile(dataFile, 'utf8'), 'broken');
 });
 

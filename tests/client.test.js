@@ -73,6 +73,37 @@ test('실패하면 저장 내용을 바꾸지 않는다', async () => {
   }
 });
 
+test('서버 오류 응답의 메시지를 SYNC_FAILED에 담아 전달한다', async () => {
+  const serverMessage = '컴퓨터에서 처리하지 못했습니다. 컴퓨터의 실행 창(터미널)을 확인해 주세요.';
+  const { ledger, storage } = setup(async () => ({
+    ok: false,
+    status: 500,
+    json: async () => ({ error: { code: 'INTERNAL', message: serverMessage } }),
+  }));
+  ledger.add(input);
+  const before = storage.map.get('solo-ledger');
+  await assert.rejects(ledger.sync(), (err) => {
+    assert.equal(err.code, 'SYNC_FAILED');
+    assert.equal(err.message, serverMessage);
+    assert.equal(err.serverMessage, serverMessage);
+    return true;
+  });
+  assert.equal(storage.map.get('solo-ledger'), before);
+
+  const nonJson = setup(async () => ({
+    ok: false,
+    status: 502,
+    json: async () => { throw new SyntaxError('not json'); },
+  }));
+  nonJson.ledger.add(input);
+  await assert.rejects(nonJson.ledger.sync(), (err) => {
+    assert.equal(err.code, 'SYNC_FAILED');
+    assert.equal(err.message, '컴퓨터에 연결할 수 없어 이 기기에 저장해 두었습니다.');
+    assert.equal(err.serverMessage, undefined);
+    return true;
+  });
+});
+
 test('동기화 중에 추가한 내역은 남고 미전송으로 남는다', async () => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });

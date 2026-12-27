@@ -376,6 +376,7 @@ button {
 .date-input {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   appearance: none;
   -webkit-appearance: none;
   font-variant-numeric: tabular-nums;
@@ -384,6 +385,11 @@ button {
 .date-input::-webkit-date-and-time-value {
   text-align: left;
   margin: 0;
+}
+
+.date-input::-webkit-calendar-picker-indicator {
+  margin-left: auto;
+  cursor: pointer;
 }
 
 .amount-input:focus-visible,
@@ -481,7 +487,7 @@ button {
   color: var(--ink);
 }
 
-.entries-table .col-memo {
+.entries-table td.col-memo {
   color: var(--ink);
   overflow-wrap: anywhere;
 }
@@ -595,6 +601,8 @@ button {
     column-gap: 8px;
     row-gap: 4px;
     padding: 12px 0;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 80px;
   }
 
   .entries-table tbody tr + tr {
@@ -692,7 +700,7 @@ button {
     padding-right: 0;
   }
 
-  .monthly-table .col-month {
+  .monthly-table td.col-month {
     color: var(--ink);
   }
 
