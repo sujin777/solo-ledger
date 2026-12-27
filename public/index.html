@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f6f7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)">
+    <title>나 혼자 쓰는 가계부</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/icon.svg">
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header class="app-header">
+        <h1 class="app-title">가계부</h1>
+        <button type="button" id="sync-btn" class="sync-btn">지금 동기화</button>
+      </header>
+
+      <div id="storage-error" class="storage-error" role="alert" hidden></div>
+      <p id="sync-status" class="sync-status" role="status"></p>
+      <p id="save-status" class="sr-only" role="status"></p>
+
+      <main class="main-layout">
+        <section class="panel form-panel" aria-label="내역 입력">
+          <form id="entry-form" class="entry-form" novalidate>
+            <fieldset class="type-fieldset">
+              <legend class="sr-only">구분</legend>
+              <div class="type-toggle">
+                <label class="type-option">
+                  <input type="radio" name="type" value="expense" checked>
+                  <span>지출</span>
+                </label>
+                <label class="type-option">
+                  <input type="radio" name="type" value="income">
+                  <span>수입</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="field">
+              <div class="amount-label-row">
+                <label for="amount-input" class="field-label">금액</label>
+                <span id="amount-preview" class="amount-preview"></span>
+              </div>
+              <div class="amount-row">
+                <button
+                  type="button"
+                  id="sign-btn"
+                  class="sign-btn"
+                  aria-label="마이너스 붙이기 또는 빼기"
+                  aria-pressed="false"
+                >+/−</button>
+                <div class="amount-input-wrap">
+                  <input
+                    type="text"
+                    id="amount-input"
+                    name="amount"
+                    class="amount-input"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    placeholder="0"
+                  >
+                  <span class="amount-unit" aria-hidden="true">원</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="date-input" class="field-label">날짜</label>
+              <input
+                type="date"
+                id="date-input"
+                name="date"
+                class="text-input date-input"
+              >
+            </div>
+
+            <div class="field">
+              <label for="memo-input" class="field-label">메모 (비워도 돼요)</label>
+              <input
+                type="text"
+                id="memo-input"
+                name="memo"
+                class="text-input memo-input"
+                maxlength="200"
+                autocomplete="off"
+                placeholder="예: 점심, 월급, 환불"
+              >
+            </div>
+
+            <p id="form-error" class="form-error" role="alert" hidden></p>
+
+            <button type="submit" id="submit-btn" class="submit-btn">저장</button>
+          </form>
+        </section>
+
+        <div class="records-column">
+          <section id="monthly-panel" class="panel monthly-panel">
+            <h2 class="panel-title">월별 합계</h2>
+            <p id="monthly-empty" class="empty-message" hidden>
+              첫 내역을 저장하면 달마다 합계가 나옵니다
+            </p>
+            <table id="monthly-table" class="monthly-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-month">월</th>
+                  <th scope="col" class="col-income">수입</th>
+                  <th scope="col" class="col-expense">지출</th>
+                  <th scope="col" class="col-balance">남은 금액</th>
+                  <th scope="col" class="col-count">건수</th>
+                </tr>
+              </thead>
+              <tbody id="monthly-tbody"></tbody>
+            </table>
+          </section>
+
+          <section id="entries-panel" class="panel entries-panel">
+            <h2 class="panel-title">내역</h2>
+            <p id="entries-empty" class="empty-message" hidden>
+              금액을 적고 저장을 눌러 첫 내역을 남겨 보세요
+            </p>
+            <table id="entries-table" class="entries-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="col-date">날짜</th>
+                  <th scope="col" class="col-type">구분</th>
+                  <th scope="col" class="col-amount">금액</th>
+                  <th scope="col" class="col-memo">메모</th>
+                </tr>
+              </thead>
+              <tbody id="entries-tbody"></tbody>
+            </table>
+          </section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>
