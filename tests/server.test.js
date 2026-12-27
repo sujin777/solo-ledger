@@ -34,6 +34,8 @@ async function start(t) {
     const length = body === undefined ? {} : { 'Content-Length': Buffer.byteLength(body) };
     const req = http.request({
       host: '127.0.0.1', port, method, path, headers: { ...length, ...headers }, agent: false,
+      // Host를 직접 지정하면 빈 값이어도 Node가 기본값으로 바꾸지 않고 그대로 보낸다.
+      setHost: headers.Host === undefined,
     }, (res) => {
       const chunks = [];
       res.on('data', (chunk) => chunks.push(chunk));
